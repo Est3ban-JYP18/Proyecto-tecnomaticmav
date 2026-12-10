@@ -107,20 +107,20 @@ function Registrarse({ onRegister, setPagina }) {
         contrasena: password,
       });
 
-      Swal.fire({
+      await Swal.fire({
         icon: "success",
         title: `¡Bienvenido(a), ${usuario.nombres || usuario.nombre}!`,
         text: "Tu cuenta ha sido creada e iniciaste sesión como Cliente.",
         confirmButtonColor: "#20B2AA",
         background: "#ffffff",
-        timer: 1700,
+        timer: 1600,
         showConfirmButton: false,
         customClass: {
           popup: "rounded-4",
         },
       });
 
-      setTimeout(() => onRegister(usuario), 1700);
+      onRegister(usuario);
     } catch (error) {
       console.error("Error al registrar usuario:", error);
       Swal.fire({

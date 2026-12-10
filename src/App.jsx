@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { Component, useState, useEffect } from "react";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Registrarse from "./pages/Registrarse";
@@ -13,12 +13,76 @@ import Panel from "./components/Panel";
 import TablaUsuarios from "./components/TablaUsuarios";
 import MisPedidos from "./components/MisPedidos";
 import Devoluciones from "./components/Devoluciones";
+import GestionStock from "./components/GestionStock";
 import Cotizar from "./components/Cotizar";
 import Swal from "sweetalert2";
 
+const normalizarUsuario = (parsedUser) => {
+  if (!parsedUser || typeof parsedUser !== "object") return null;
+  const user = { ...parsedUser };
+  if (user.Roles_idRoles && !user.rol) {
+    if (user.Roles_idRoles === 1) user.rol = "admin";
+    else if (user.Roles_idRoles === 2) user.rol = "contador";
+    else user.rol = "cliente";
+  }
+  return user;
+};
+
+class PageErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error) {
+    console.error("Error al renderizar la vista:", error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="container py-5 text-center">
+          <div className="card border-0 shadow-sm p-4 mx-auto" style={{ maxWidth: "460px", borderRadius: "20px" }}>
+            <h5 className="fw-bold mb-2" style={{ color: "#0047AB" }}>
+              Ocurrió un problema al cargar la vista
+            </h5>
+            <p className="text-muted small mb-3">
+              Tu sesión está guardada. Haz clic abajo para volver al inicio sin recargar todo el sitio.
+            </p>
+            <button
+              type="button"
+              className="btn text-white fw-semibold"
+              style={{ backgroundColor: "#20B2AA", borderRadius: "12px" }}
+              onClick={() => {
+                this.setState({ hasError: false });
+                this.props.onRecover?.();
+              }}
+            >
+              Ir al Inicio
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function App() {
   const [pagina, setPagina] = useState("home");
-  const [usuario, setUsuario] = useState(null);
+  const [usuario, setUsuario] = useState(() => {
+    try {
+      const user = localStorage.getItem("usuario");
+      if (!user) return null;
+      return normalizarUsuario(JSON.parse(user));
+    } catch {
+      return null;
+    }
+  });
 
   // Estado del Carrito de Compras Global
   const [carrito, setCarrito] = useState(() => {
@@ -42,24 +106,65 @@ function App() {
     localStorage.setItem("carrito", JSON.stringify(carrito));
   }, [carrito]);
 
-  // Cargar usuario persistido y mapear rol
+  // Manejar retorno desde la pasarela de Mercado Pago
   useEffect(() => {
-    const user = localStorage.getItem("usuario");
-    if (user) {
-      const parsedUser = JSON.parse(user);
-      // Asegurar el mapeo de Roles_idRoles si existe
-      if (parsedUser.Roles_idRoles && !parsedUser.rol) {
-        if (parsedUser.Roles_idRoles === 1) parsedUser.rol = "admin";
-        else if (parsedUser.Roles_idRoles === 2) parsedUser.rol = "contador";
-        else parsedUser.rol = "cliente";
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("status") || params.get("collection_status");
+    const orderId = params.get("orderId") || params.get("external_reference");
+
+    if (status) {
+      if (status === "approved" || status === "success") {
+        Swal.fire({
+          icon: "success",
+          title: "¡Pago Aprobado con Mercado Pago!",
+          html: `
+            <p>Tu pago ha sido procesado de forma exitosa.</p>
+            ${orderId ? `<p class="small text-muted">Referencia de pedido: <strong>#${orderId}</strong></p>` : ""}
+          `,
+          confirmButtonColor: "#20B2AA",
+          confirmButtonText: "Ver mis pedidos",
+        }).then(() => {
+          setPagina("misPedidos");
+        });
+      } else if (status === "pending" || status === "in_process") {
+        Swal.fire({
+          icon: "info",
+          title: "Pago en Proceso",
+          html: `
+            <p>Tu pago con Mercado Pago está siendo validado por la entidad bancaria.</p>
+            ${orderId ? `<p class="small text-muted">Referencia de pedido: <strong>#${orderId}</strong></p>` : ""}
+          `,
+          confirmButtonColor: "#0047AB",
+          confirmButtonText: "Ver mis pedidos",
+        }).then(() => {
+          setPagina("misPedidos");
+        });
+      } else if (status === "failure" || status === "rejected") {
+        Swal.fire({
+          icon: "error",
+          title: "Pago No Completado",
+          text: "El pago fue cancelado o rechazado en Mercado Pago. Puedes reintentar con otro medio de pago.",
+          confirmButtonColor: "#0047AB",
+        });
       }
-      setUsuario(parsedUser);
+
+      // Limpiar los parámetros de la URL sin recargar la página
+      window.history.replaceState({}, document.title, window.location.pathname);
     }
   }, []);
 
+  // Restablecer el scroll al cambiar de vista para evitar quedar debajo del hero
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [pagina]);
+
   const handleLogin = (user) => {
-    setUsuario(user);
+    if (Swal.isVisible()) {
+      Swal.close();
+    }
+    setUsuario(normalizarUsuario(user));
     setPagina("home");
+    window.scrollTo({ top: 0, behavior: "auto" });
   };
 
   // Funciones de Carrito
@@ -214,6 +319,13 @@ function App() {
           <Home setPagina={setPagina} />
         );
 
+      case "gestionStock":
+        return usuario?.rol === "admin" ? (
+          <GestionStock />
+        ) : (
+          <Home setPagina={setPagina} />
+        );
+
       case "misPedidos":
         console.log("Usuario en MisPedidos:", usuario);
         return usuario?.rol === "cliente" ? (
@@ -245,7 +357,11 @@ function App() {
         usuario={usuario}
         cantidadCarrito={carrito.reduce((acc, p) => acc + p.cantidad, 0)}
       />
-      <main className="flex-fill">{renderPagina()}</main>
+      <main className="flex-fill">
+        <PageErrorBoundary key={pagina} onRecover={() => setPagina("home")}>
+          {renderPagina()}
+        </PageErrorBoundary>
+      </main>
       <Footer setPagina={setPagina} />
     </div>
   );

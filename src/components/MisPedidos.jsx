@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Swal from "sweetalert2";
 import { orderService } from "../services/orderService";
 import { returnsService } from "../services/returnsService";
-
-// Importación de activos locales
-import botas from "../assets/shopping.webp";
-import chaquetaindus from "../assets/chaquetaindus.jfif";
-import casco from "../assets/casco2.webp";
-import guantes from "../assets/guantes2.jpg";
+import { generarFacturaPDF } from "../utils/facturaPdf";
+import {
+  resolverImagenEvidencia,
+  resolverImagenProducto,
+} from "../utils/imageUpload";
+import SelectorImagenLocal from "./SelectorImagenLocal";
 
 function MisPedidos({ usuario, setPagina }) {
   const [seccion, setSeccion] = useState("pedidos"); // "pedidos" o "devoluciones"
@@ -29,7 +29,7 @@ function MisPedidos({ usuario, setPagina }) {
   // Estados del asistente de devolución avanzada (Wizard)
   const [devolucionModalProducto, setDevolucionModalProducto] = useState(null);
   const [devolucionModalPedido, setDevolucionModalPedido] = useState(null);
-  const [devolucionPaso, setDevolucionPaso] = useState(1);
+  const [_devolucionPaso, setDevolucionPaso] = useState(1);
   const [devCantidad, setDevCantidad] = useState(1);
   const [devMotivoCategoria, setDevMotivoCategoria] = useState("Defectuoso");
   const [devMetodoReembolso, setDevMetodoReembolso] = useState("MetodoOriginal");
@@ -45,18 +45,9 @@ function MisPedidos({ usuario, setPagina }) {
   // 1. ID de usuario tolerante a ambos nombres de propiedad (idUsuarios o id)
   const userId = usuario?.idUsuarios || usuario?.id;
 
-  const resolverImagen = (p) => {
-    const name = (p.Nombre_Producto || "").toLowerCase();
-    if (name.includes("chaqueta")) return chaquetaindus;
-    if (name.includes("bota")) return botas;
-    if (name.includes("guante")) return guantes;
-    if (name.includes("casco")) return casco;
-    
-    if (p.Imagen && p.Imagen.startsWith("http")) return p.Imagen;
-    return chaquetaindus;
-  };
+  const resolverImagen = (p) => resolverImagenProducto(p);
 
-  const cargarPedidos = async () => {
+  const cargarPedidos = useCallback(async () => {
     if (!userId) return;
     setLoadingPedidos(true);
     try {
@@ -67,9 +58,9 @@ function MisPedidos({ usuario, setPagina }) {
     } finally {
       setLoadingPedidos(false);
     }
-  };
+  }, [userId]);
 
-  const cargarDevoluciones = async () => {
+  const cargarDevoluciones = useCallback(async () => {
     if (!userId) return;
     setLoadingDevoluciones(true);
     try {
@@ -80,17 +71,17 @@ function MisPedidos({ usuario, setPagina }) {
     } finally {
       setLoadingDevoluciones(false);
     }
-  };
+  }, [userId]);
 
   useEffect(() => {
     cargarPedidos();
-  }, [usuario]);
+  }, [cargarPedidos]);
 
   useEffect(() => {
     if (seccion === "devoluciones") {
       cargarDevoluciones();
     }
-  }, [seccion]);
+  }, [seccion, cargarDevoluciones]);
 
   // Cargar artículos del pedido
   const verArticulos = async (pedido) => {
@@ -121,27 +112,6 @@ function MisPedidos({ usuario, setPagina }) {
     } finally {
       setLoadingSeguimiento(false);
     }
-  };
-
-
-  const mostrarInfoDevolucion = () => {
-    Swal.fire({
-      title: "Información de Devoluciones",
-      html: `
-        <div class="text-start" style="font-size: 14.5px; line-height: 1.6; color: #475569;">
-          <p>En <strong>Tecnomatic MAV</strong>, las devoluciones no se pueden exigir de manera automatizada ni directa por el cliente.</p>
-          <p>Si consideras que un producto de tu pedido tiene alguna inconformidad y deseas evaluar la posibilidad de realizar un cambio o retorno, contáctanos a soporte:</p>
-          <ul style="padding-left: 20px;" class="my-3">
-            <li class="mb-2"><strong>WhatsApp:</strong> <a href="https://wa.me/573001234567" target="_blank" style="color: #20B2AA; text-decoration: none; font-weight: bold;">+57 300 123 4567</a></li>
-            <li><strong>Correo:</strong> <a href="mailto:soporte@tecnomaticmav.com" style="color: #20B2AA; text-decoration: none; font-weight: bold;">soporte@tecnomaticmav.com</a></li>
-          </ul>
-          <p class="mb-0 text-muted small" style="font-size: 12px;"><em>* Por favor indica tu número de pedido y adjunta evidencia fotográfica. Toda devolución queda sujeta a la aprobación de un asesor según nuestras políticas comerciales vigentes.</em></p>
-        </div>
-      `,
-      icon: "info",
-      confirmButtonText: "Entendido",
-      confirmButtonColor: "#0047AB"
-    });
   };
 
   // Funciones de devolución avanzada
@@ -349,13 +319,24 @@ function MisPedidos({ usuario, setPagina }) {
                               </span>
                             </td>
                             <td>
-                              <div className="d-flex gap-1.5">
+                              <div className="d-flex gap-1.5 flex-wrap">
                                 <button
                                   className="btn btn-sm text-white"
                                   style={{ backgroundColor: "#0047AB", borderRadius: "8px", fontSize: "11.5px", padding: "6px 12px" }}
                                   onClick={() => verArticulos(p)}
                                 >
                                   Ver
+                                </button>
+                                <button
+                                  className="btn btn-sm btn-outline-primary"
+                                  style={{ borderRadius: "8px", fontSize: "11.5px", padding: "6px 10px" }}
+                                  title="Descargar Factura PDF"
+                                  onClick={async () => {
+                                    const dets = await orderService.obtenerDetallePedido(p.idFacturas || p.id);
+                                    generarFacturaPDF({ factura: p, detalles: dets, usuario });
+                                  }}
+                                >
+                                  <i className="bi bi-file-earmark-pdf me-1"></i> PDF
                                 </button>
                                 {p.Estado !== "Cancelado" && (
                                   <button
@@ -469,10 +450,17 @@ function MisPedidos({ usuario, setPagina }) {
                     </div>
                   )}
 
-                  <div className="mt-4 text-end">
+                  <div className="mt-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <button 
+                      className="btn btn-outline-primary px-3 fw-bold" 
+                      style={{ borderRadius: "12px", fontSize: "13px" }}
+                      onClick={() => generarFacturaPDF({ factura: pedidoSeleccionado, detalles, usuario })}
+                    >
+                      <i className="bi bi-file-earmark-pdf me-1"></i> Descargar Factura en PDF
+                    </button>
                     <button 
                       className="btn btn-secondary px-4 fw-bold" 
-                      style={{ borderRadius: "12px" }}
+                      style={{ borderRadius: "12px", fontSize: "13px" }}
                       onClick={() => setPedidoSeleccionado(null)}
                     >
                       Cerrar
@@ -901,6 +889,17 @@ function MisPedidos({ usuario, setPagina }) {
                         style={{ borderRadius: "10px" }}
                       />
                     </div>
+
+                    {/* Evidencia fotográfica segura desde el computador */}
+                    <div className="col-12">
+                      <SelectorImagenLocal
+                        value={devEvidencia}
+                        onChange={setDevEvidencia}
+                        carpeta="devoluciones"
+                        label="Foto de Evidencia desde tu computador (Opcional)"
+                        disabled={enviandoDevolucion}
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -1155,25 +1154,31 @@ function MisPedidos({ usuario, setPagina }) {
                         </div>
                       )}
 
-                      {/* Imagen de evidencia si existe */}
-                      {devolucionSeleccionada.Evidencia_Url && (
-                        <div className="mb-3">
-                          <span className="small text-secondary fw-semibold d-block mb-1">Evidencia Adjunta:</span>
-                          <img 
-                            src={devolucionSeleccionada.Evidencia_Url} 
-                            alt="Evidencia" 
-                            className="img-thumbnail rounded-3" 
-                            style={{ maxHeight: "100px", maxWidth: "150px", cursor: "pointer" }}
-                            onClick={() => {
-                              Swal.fire({
-                                imageUrl: devolucionSeleccionada.Evidencia_Url,
-                                imageAlt: "Evidencia de devolución",
-                                confirmButtonColor: "#0047AB"
-                              });
-                            }}
-                          />
-                        </div>
-                      )}
+                      {/* Imagen de evidencia si existe y es segura */}
+                      {(() => {
+                        const evidenciaSegura = resolverImagenEvidencia(
+                          devolucionSeleccionada.Evidencia_Url
+                        );
+                        if (!evidenciaSegura) return null;
+                        return (
+                          <div className="mb-3">
+                            <span className="small text-secondary fw-semibold d-block mb-1">Evidencia Adjunta:</span>
+                            <img 
+                              src={evidenciaSegura} 
+                              alt="Evidencia" 
+                              className="img-thumbnail rounded-3" 
+                              style={{ maxHeight: "100px", maxWidth: "150px", cursor: "pointer" }}
+                              onClick={() => {
+                                Swal.fire({
+                                  imageUrl: evidenciaSegura,
+                                  imageAlt: "Evidencia de devolución",
+                                  confirmButtonColor: "#0047AB"
+                                });
+                              }}
+                            />
+                          </div>
+                        );
+                      })()}
 
                       <hr />
 

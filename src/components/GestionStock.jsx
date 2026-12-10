@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Swal from "sweetalert2";
 import { inventoryService } from "../services/inventoryService";
+import { escapeHtml } from "../utils/sanitize";
 
 function GestionStock() {
   const [stock, setStock] = useState([]);
@@ -45,8 +46,8 @@ function GestionStock() {
       title: `Ajustar stock`,
       html: `
         <p style="color:#555; margin-bottom:16px;">
-          <strong>${producto.Nombre_Producto}</strong><br/>
-          Stock actual: <strong style="color:#4F7A96">${producto.Cantidad_Actual} unidades</strong>
+          <strong>${escapeHtml(producto.Nombre_Producto)}</strong><br/>
+          Stock actual: <strong style="color:#4F7A96">${Number(producto.Cantidad_Actual || 0)} unidades</strong>
         </p>
         <div style="display:flex; flex-direction:column; gap:12px;">
           <select id="tipo" class="swal2-input" style="border-radius:10px; padding:10px;">
@@ -97,6 +98,9 @@ function GestionStock() {
       });
 
       cargarStock();
+      if (productoSeleccionado?.idProducto === producto.idProducto) {
+        cargarMovimientos(producto.idProducto);
+      }
     } catch (err) {
       Swal.fire({
         icon: "error",
@@ -104,10 +108,6 @@ function GestionStock() {
         text: err.message || "No se pudo actualizar el stock.",
         confirmButtonColor: "#0047AB",
       });
-    }
-  };
-    if (productoSeleccionado?.idProducto === producto.idProducto) {
-      cargarMovimientos(producto.idProducto);
     }
   };
 

@@ -1,4 +1,8 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import {
+  esImagenSegura,
+  validarImagenParaGuardar,
+} from "../utils/imageUpload";
 
 // Catálogo base de respaldo enriquecido
 const PRODUCTOS_INICIALES = [
@@ -393,10 +397,11 @@ export const productService = {
   },
 
   // Crear producto (Admin)
-  async crearProducto(datos, usuarioId = null) {
+  async crearProducto(datos, _usuarioId = null) {
     const { nombre, tipo, descripcion, precio, imagen, categoria, stock, estado } = datos;
     const stockNum = Math.max(0, Number(stock || 0));
     const finalEstado = stockNum === 0 ? "Agotado" : estado || "Activo";
+    const imagenSegura = validarImagenParaGuardar(imagen);
 
     if (isSupabaseConfigured()) {
       try {
@@ -407,7 +412,7 @@ export const productService = {
             Tipo: tipo.trim(),
             Descripcion: descripcion?.trim() || "",
             Precio: Number(precio),
-            Imagen: imagen?.trim() || "/src/assets/icono.png",
+            Imagen: imagenSegura,
             Estado: finalEstado,
             Categoria_producto_idCategoria: Number(categoria),
           })
@@ -416,6 +421,11 @@ export const productService = {
 
         if (prodErr) {
           console.error("Error al insertar producto en Supabase:", prodErr);
+          if (prodErr.code === "22001" || /value too long/i.test(prodErr.message || "")) {
+            throw new Error(
+              "La columna Imagen en Supabase tiene un límite de caracteres muy corto. Ejecuta el script supabase/storage_imagenes.sql en Supabase SQL Editor para habilitar imágenes locales."
+            );
+          }
           throw new Error(`Error en Supabase: ${prodErr.message || JSON.stringify(prodErr)}`);
         }
 
@@ -464,7 +474,7 @@ export const productService = {
       Tipo: tipo,
       Descripcion: descripcion,
       Precio: Number(precio),
-      Imagen: imagen || "/src/assets/icono.png",
+      Imagen: imagenSegura,
       Estado: finalEstado,
       Categoria: catObj?.nombre || "General",
       Categoria_producto_idCategoria: Number(categoria),
@@ -480,9 +490,10 @@ export const productService = {
   },
 
   // Actualizar producto (Admin)
-  async actualizarProducto(id, datos, usuarioId = null) {
+  async actualizarProducto(id, datos, _usuarioId = null) {
     const { nombre, tipo, descripcion, precio, imagen, categoria, stock, estado } = datos;
     const stockNum = stock !== undefined && stock !== null ? Number(stock) : null;
+    const imagenSegura = validarImagenParaGuardar(imagen);
     let finalEstado = estado;
     if (stockNum !== null) {
       if (stockNum === 0) finalEstado = "Agotado";
@@ -496,7 +507,7 @@ export const productService = {
           Tipo: tipo,
           Descripcion: descripcion,
           Precio: Number(precio),
-          Imagen: imagen,
+          Imagen: imagenSegura,
           Categoria_producto_idCategoria: Number(categoria),
         };
         if (finalEstado) updatePayload.Estado = finalEstado;
@@ -506,7 +517,14 @@ export const productService = {
           .update(updatePayload)
           .eq("idProductos", id);
 
-        if (prodErr) throw prodErr;
+        if (prodErr) {
+          if (prodErr.code === "22001" || /value too long/i.test(prodErr.message || "")) {
+            throw new Error(
+              "La columna Imagen en Supabase tiene un límite de caracteres muy corto. Ejecuta el script supabase/storage_imagenes.sql en Supabase SQL Editor para habilitar imágenes locales."
+            );
+          }
+          throw prodErr;
+        }
 
         if (stockNum !== null) {
           // Consultar stock previo
@@ -536,6 +554,7 @@ export const productService = {
         return { ok: true };
       } catch (e) {
         console.warn("Error actualizando producto en Supabase:", e);
+        throw e;
       }
     }
 
@@ -550,7 +569,7 @@ export const productService = {
         Tipo: tipo,
         Descripcion: descripcion,
         Precio: Number(precio),
-        Imagen: imagen,
+        Imagen: imagenSegura,
         Estado: finalEstado || prods[index].Estado,
         Categoria: catObj?.nombre || prods[index].Categoria,
         Categoria_producto_idCategoria: Number(categoria),
@@ -562,7 +581,7 @@ export const productService = {
   },
 
   // Guardar configuración detallada de catálogo (Atributos, Galería, Variantes)
-  async guardarCatalogoDetallado(idProducto, { atributos = {}, imagenes = [], variantes = [] }, usuarioId = null) {
+  async guardarCatalogoDetallado(idProducto, { atributos = {}, imagenes = [], variantes = [] }, _usuarioId = null) {
     if (isSupabaseConfigured()) {
       try {
         // 1. Guardar atributos
@@ -574,10 +593,10 @@ export const productService = {
           Stock_Minimo: Math.max(0, Number(atributos.stockMinimo || 5)),
         });
 
-        // 2. Guardar imágenes
+        // 2. Guardar imágenes (solo fuentes locales verificadas, sin URLs externas)
         await supabase.from("Producto_Imagenes").delete().eq("Productos_idProductos", idProducto);
         const imagenesLimpias = imagenes
-          .filter((img) => img && (img.url || img.Url_Imagen))
+          .filter((img) => img && esImagenSegura(img.url || img.Url_Imagen))
           .map((img, idx) => ({
             Productos_idProductos: idProducto,
             Url_Imagen: (img.url || img.Url_Imagen).trim(),
@@ -592,14 +611,17 @@ export const productService = {
         await supabase.from("Producto_Variantes").delete().eq("Productos_idProductos", idProducto);
         const variantesLimpias = variantes
           .filter((v) => v && (v.talla || v.Talla) && (v.color || v.Color))
-          .map((v) => ({
-            Productos_idProductos: idProducto,
-            Color: (v.color || v.Color).trim(),
-            Talla: (v.talla || v.Talla).trim(),
-            Imagen: (v.imagen || v.Imagen || "").trim() || null,
-            Stock: Math.max(0, Number(v.stock || v.Stock || 0)),
-            Activa: true,
-          }));
+          .map((v) => {
+            const imgVariante = (v.imagen || v.Imagen || "").trim();
+            return {
+              Productos_idProductos: idProducto,
+              Color: (v.color || v.Color).trim(),
+              Talla: (v.talla || v.Talla).trim(),
+              Imagen: esImagenSegura(imgVariante) ? imgVariante : null,
+              Stock: Math.max(0, Number(v.stock || v.Stock || 0)),
+              Activa: true,
+            };
+          });
 
         if (variantesLimpias.length > 0) {
           await supabase.from("Producto_Variantes").insert(variantesLimpias);

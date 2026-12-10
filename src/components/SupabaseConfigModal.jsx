@@ -20,18 +20,30 @@ export default function SupabaseConfigModal({ isOpen, onClose }) {
   const [verificando, setVerificando] = useState(false);
   const [estadoConexion, setEstadoConexion] = useState(null);
 
-  useEffect(() => {
-    if (isOpen) {
-      verificarConexionActual();
-    }
-  }, [isOpen]);
-
   const verificarConexionActual = async () => {
     setVerificando(true);
     const resultado = await testSupabaseConnection();
     setEstadoConexion(resultado);
     setVerificando(false);
   };
+
+  useEffect(() => {
+    let activo = true;
+    if (isOpen) {
+      Promise.resolve().then(async () => {
+        if (!activo) return;
+        setVerificando(true);
+        const resultado = await testSupabaseConnection();
+        if (activo) {
+          setEstadoConexion(resultado);
+          setVerificando(false);
+        }
+      });
+    }
+    return () => {
+      activo = false;
+    };
+  }, [isOpen]);
 
   const handleGuardar = (e) => {
     e.preventDefault();

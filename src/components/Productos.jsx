@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { motion as Motion, AnimatePresence } from "framer-motion";
 import Swal from "sweetalert2";
 import { productService } from "../services/productService";
-import botas from "../assets/shopping.webp";
-import chaquetaindus from "../assets/chaquetaindus.jfif";
-import casco from "../assets/casco2.webp";
-import guantes from "../assets/guantes2.jpg";
+import { escapeHtml } from "../utils/sanitize";
+import {
+  resolverImagenEvidencia,
+  resolverImagenProducto,
+} from "../utils/imageUpload";
 
 const TALLAS = ["S", "M", "L", "XL"];
 const containerVariants = {
@@ -119,17 +120,7 @@ function Productos({ agregarAlCarrito, setPagina, usuario }) {
     cargarDatos();
   }, []);
 
-  const resolverImagen = (p) => {
-    const nombre = (p.Nombre_Producto || "").toLowerCase();
-    if (nombre.includes("chaqueta")) return chaquetaindus;
-    if (nombre.includes("bota")) return botas;
-    if (nombre.includes("guante")) return guantes;
-    if (nombre.includes("casco")) return casco;
-    return p.Imagen &&
-      (p.Imagen.startsWith("http") || p.Imagen.startsWith("/src"))
-      ? p.Imagen
-      : chaquetaindus;
-  };
+  const resolverImagen = (p) => resolverImagenProducto(p);
   const tallaDe = (p) => tallasSeleccionadas[p.idProductos] || "M";
   const seleccionarTalla = (p, talla) =>
     setTallasSeleccionadas((prev) => ({ ...prev, [p.idProductos]: talla }));
@@ -341,7 +332,7 @@ function Productos({ agregarAlCarrito, setPagina, usuario }) {
           })}
           <input className="form-control form-control-sm" style={{ width: "130px" }} type="number" min="0" placeholder="Precio mín." value={filtrosAvanzados.precioMin} onChange={(e) => setFiltrosAvanzados((prev) => ({ ...prev, precioMin: e.target.value }))} />
           <input className="form-control form-control-sm" style={{ width: "130px" }} type="number" min="0" placeholder="Precio máx." value={filtrosAvanzados.precioMax} onChange={(e) => setFiltrosAvanzados((prev) => ({ ...prev, precioMax: e.target.value }))} />
-          {comparacion.length > 0 && <button type="button" className="btn btn-sm btn-outline-primary ms-auto" onClick={() => Swal.fire({ title: "Comparador de productos", width: "900px", html: `<div class="table-responsive"><table class="table text-start"><thead><tr><th>Atributo</th>${comparacion.map((producto) => `<th>${producto.Nombre_Producto}</th>`).join("")}</tr></thead><tbody>${[["Precio", "Precio"], ["Categoría", "Categoria"], ["Marca", "Marca"], ["Material", "Material"], ["Protección", "Nivel_Proteccion"], ["Stock", "Stock"]].map(([etiqueta, clave]) => `<tr><th>${etiqueta}</th>${comparacion.map((producto) => `<td>${clave === "Precio" ? "$" : ""}${producto[clave] ?? "—"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`, confirmButtonText: "Cerrar" })}><i className="bi bi-columns-gap me-1" />Comparar ({comparacion.length})</button>}
+          {comparacion.length > 0 && <button type="button" className="btn btn-sm btn-outline-primary ms-auto" onClick={() => Swal.fire({ title: "Comparador de productos", width: "900px", html: `<div class="table-responsive"><table class="table text-start"><thead><tr><th>Atributo</th>${comparacion.map((producto) => `<th>${escapeHtml(producto.Nombre_Producto)}</th>`).join("")}</tr></thead><tbody>${[["Precio", "Precio"], ["Categoría", "Categoria"], ["Marca", "Marca"], ["Material", "Material"], ["Protección", "Nivel_Proteccion"], ["Stock", "Stock"]].map(([etiqueta, clave]) => `<tr><th>${etiqueta}</th>${comparacion.map((producto) => `<td>${clave === "Precio" ? "$" : ""}${escapeHtml(producto[clave] ?? "—")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`, confirmButtonText: "Cerrar" })}><i className="bi bi-columns-gap me-1" />Comparar ({comparacion.length})</button>}
         </div>
       </div>
       {loading ? (
@@ -553,12 +544,39 @@ function Productos({ agregarAlCarrito, setPagina, usuario }) {
               <div className="row g-0">
                 <div className="col-md-6">
                   <img
-                    src={varianteSeleccionada?.Imagen || detalleCatalogo.imagenes?.[0]?.Url_Imagen || resolverImagen(vistaRapida)}
+                    src={
+                      resolverImagenEvidencia(varianteSeleccionada?.Imagen) ||
+                      resolverImagenEvidencia(detalleCatalogo.imagenes?.[0]?.Url_Imagen) ||
+                      resolverImagen(vistaRapida)
+                    }
                     alt={vistaRapida.Nombre_Producto}
                     className="w-100 h-100"
                     style={{ objectFit: "cover", minHeight: "300px" }}
                   />
-                  {detalleCatalogo.imagenes?.length > 1 && <div className="d-flex gap-2 p-2 overflow-auto">{detalleCatalogo.imagenes.map((imagen) => <img key={imagen.idProductoImagen} src={imagen.Url_Imagen} alt="Vista del producto" style={{ width: "54px", height: "54px", objectFit: "cover", cursor: "pointer", borderRadius: "8px" }} onClick={() => setVarianteSeleccionada((prev) => ({ ...(prev || {}), Imagen: imagen.Url_Imagen }))} />)}</div>}
+                  {detalleCatalogo.imagenes?.length > 1 && (
+                    <div className="d-flex gap-2 p-2 overflow-auto">
+                      {detalleCatalogo.imagenes
+                        .map((imagen) => ({
+                          ...imagen,
+                          safeUrl: resolverImagenEvidencia(imagen.Url_Imagen),
+                        }))
+                        .filter((imagen) => Boolean(imagen.safeUrl))
+                        .map((imagen) => (
+                          <img
+                            key={imagen.idProductoImagen}
+                            src={imagen.safeUrl}
+                            alt="Vista del producto"
+                            style={{ width: "54px", height: "54px", objectFit: "cover", cursor: "pointer", borderRadius: "8px" }}
+                            onClick={() =>
+                              setVarianteSeleccionada((prev) => ({
+                                ...(prev || {}),
+                                Imagen: imagen.safeUrl,
+                              }))
+                            }
+                          />
+                        ))}
+                    </div>
+                  )}
                 </div>
                 <div className="col-md-6 p-4 position-relative">
                   <button

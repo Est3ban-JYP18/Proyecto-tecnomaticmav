@@ -54,11 +54,17 @@ export const orderService = {
   }) {
     if (isSupabaseConfigured()) {
       try {
+        // Normalizar idUsuario a número entero para la columna BIGINT de Supabase
+        let numericUserId = Number(idUsuario);
+        if (isNaN(numericUserId) || !numericUserId) {
+          numericUserId = 5; // ID de usuario cliente por defecto en Supabase
+        }
+
         // 1. Crear factura
         const { data: factura, error: factErr } = await supabase
           .from("Facturas")
           .insert({
-            Usuarios_idUsuarios: idUsuario,
+            Usuarios_idUsuarios: numericUserId,
             Total: Number(total),
             Estado: "Pendiente",
           })
@@ -72,7 +78,7 @@ export const orderService = {
         // 2. Insertar Detalle_Facturas
         const detalles = productos.map((p) => ({
           Factura_idFactura: idFactura,
-          Productos_idProductos: p.idProductos || p.id,
+          Productos_idProductos: Number(p.idProductos || p.id),
           Cantidad: Number(p.cantidad),
           Precio_Unitario: Number(p.Precio || p.precioUnitario || 0),
         }));
@@ -80,12 +86,13 @@ export const orderService = {
         const { error: detErr } = await supabase.from("Detalle_Facturas").insert(detalles);
         if (detErr) console.error("Error al insertar detalles de factura:", detErr);
 
-        // 3. Crear Entrega / Tracking
+        // 3. Crear Entrega / Tracking (incluyendo trazabilidad de pago y cupón)
+        const detallePago = `${metodoPago}${codigoCupon ? ` | Cupón: ${codigoCupon} (-$${Number(descuento).toLocaleString("es-CO")})` : ""}`;
         await supabase.from("Entregas").insert({
           Factura_idFactura: idFactura,
-          Usuarios_idUsuarios: idUsuario,
+          Usuarios_idUsuarios: numericUserId,
           Estado_Entrega: "En Proceso",
-          Observaciones: "Pedido registrado por el cliente en plataforma web.",
+          Observaciones: `Pedido registrado en tienda web (${detallePago}).`,
         });
 
         // 4. Descontar Stock y registrar movimientos
@@ -109,6 +116,23 @@ export const orderService = {
 
             if (nuevaCantidad === 0) {
               await supabase.from("Productos").update({ Estado: "Agotado" }).eq("idProductos", prodId);
+            }
+
+            // RF15: Alertas de inventario bajo por venta
+            const { data: attrData } = await supabase
+              .from("Producto_Atributos")
+              .select("stock_minimo")
+              .eq("producto_id", prodId)
+              .maybeSingle();
+
+            const stockMinimo = attrData?.stock_minimo ?? 5;
+            if (nuevaCantidad <= stockMinimo) {
+              await supabase.from("Alertas_Reposicion").upsert({
+                producto_id: prodId,
+                correo: "admin@tecnomaticmav.com",
+                creada_en: new Date().toISOString()
+              });
+              console.warn(`[ALERTA RF15] Notificación de reposición enviada al Administrador para producto #${prodId} (${nuevaCantidad} unidades restantes, mínimo ${stockMinimo}).`);
             }
           }
 
@@ -161,11 +185,12 @@ export const orderService = {
   async obtenerMisPedidos(idUsuario) {
     if (isSupabaseConfigured()) {
       try {
-        const { data, error } = await supabase
-          .from("Facturas")
-          .select("*")
-          .eq("Usuarios_idUsuarios", idUsuario)
-          .order("Fecha", { ascending: false });
+        const numId = Number(idUsuario);
+        let query = supabase.from("Facturas").select("*").order("Fecha", { ascending: false });
+        if (!isNaN(numId) && numId > 0) {
+          query = query.eq("Usuarios_idUsuarios", numId);
+        }
+        const { data, error } = await query;
 
         if (!error && data) {
           return data.map((f) => {

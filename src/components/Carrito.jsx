@@ -1,14 +1,9 @@
 import { useState, useEffect } from "react";
-import { motion as Motion, AnimatePresence } from "framer-motion";
+import { motion as Motion } from "framer-motion";
 import Swal from "sweetalert2";
 import { orderService } from "../services/orderService";
 import { couponService } from "../services/couponService";
-
-// Importación de activos locales como respaldo
-import botas from "../assets/shopping.webp";
-import chaquetaindus from "../assets/chaquetaindus.jfif";
-import casco from "../assets/casco2.webp";
-import guantes from "../assets/guantes2.jpg";
+import { resolverImagenProducto } from "../utils/imageUpload";
 
 function Carrito({
   carrito,
@@ -34,21 +29,7 @@ function Carrito({
   const [validandoCupon, setValidandoCupon] = useState(false);
 
   // Forma de Pago
-  const [metodoPago, setMetodoPago] = useState("mercadopago"); // "mercadopago" o "pse"
-
-  // PSE States
-  const [bancos, setBancos] = useState([
-    { codigo: "1007", nombre: "Bancolombia" },
-    { codigo: "1001", nombre: "Banco de Bogotá" },
-    { codigo: "1013", nombre: "BBVA Colombia" },
-    { codigo: "1006", nombre: "Banco Davivienda" },
-    { codigo: "1009", nombre: "Citibank Colombia" },
-    { codigo: "1040", nombre: "Banco Agrario" },
-    { codigo: "1062", nombre: "Banco Falabella" },
-    { codigo: "1032", nombre: "Banco Caja Social" },
-  ]);
-  const [selectedBanco, setSelectedBanco] = useState("");
-  const [tipoPersona, setTipoPersona] = useState("natural");
+  const metodoPago = "mercadopago";
 
   // Cargar datos del usuario logueado
   useEffect(() => {
@@ -58,21 +39,22 @@ function Carrito({
           `${usuario.Nombres || usuario.nombres || ""} ${usuario.Apellidos || usuario.apellidos || ""}`.trim()
       );
       setCorreo(usuario.correo || usuario.Correo || "");
-      setTelefono(usuario.telefono || usuario.Telefono || "");
+      const telUsuario = String(usuario.telefono || usuario.Telefono || "").replace(/\D/g, "");
+      if (telUsuario) {
+        setTelefono(telUsuario.slice(0, 10));
+      }
+      const cedUsuario = String(
+        usuario.cedula || usuario.Cedula || usuario.Numero_Documento || usuario.nit || ""
+      ).replace(/\D/g, "");
+      if (cedUsuario) {
+        setCedula(cedUsuario.slice(0, 10));
+      }
       setDireccion(usuario.direccion || usuario.Direccion || "");
       setCiudad(usuario.ciudad || usuario.Ciudad || "Bogotá D.C.");
     }
   }, [usuario]);
 
-  const resolverImagen = (p) => {
-    const name = (p.Nombre_Producto || "").toLowerCase();
-    if (name.includes("chaqueta")) return chaquetaindus;
-    if (name.includes("bota")) return botas;
-    if (name.includes("guante")) return guantes;
-    if (name.includes("casco")) return casco;
-    if (p.Imagen && (p.Imagen.startsWith("http") || p.Imagen.startsWith("/src"))) return p.Imagen;
-    return chaquetaindus;
-  };
+  const resolverImagen = (p) => resolverImagenProducto(p);
 
   const subtotal = carrito.reduce(
     (acc, item) => acc + Number(item.Precio || 0) * Number(item.cantidad || 1),
@@ -133,21 +115,33 @@ function Carrito({
       return;
     }
 
-    if (!cedula || !telefono) {
+    const cedulaLimpia = (cedula || "").toString().trim().replace(/\D/g, "");
+    if (!cedulaLimpia || cedulaLimpia.length < 6 || cedulaLimpia.length > 10) {
       Swal.fire({
         icon: "warning",
-        title: "Datos incompletos",
-        text: "Por favor diligencia tu Cédula y Teléfono de contacto.",
+        title: "Cédula o NIT no válido",
+        text: "Por reglamento en Colombia, la Cédula de Ciudadanía o NIT debe contener únicamente números y tener entre 6 y 10 dígitos.",
         confirmButtonColor: "#0047AB",
       });
       return;
     }
 
-    if (metodoPago === "pse" && !selectedBanco) {
+    const telefonoLimpio = (telefono || "").toString().trim().replace(/\D/g, "");
+    if (!telefonoLimpio || telefonoLimpio.length !== 10 || !telefonoLimpio.startsWith("3")) {
       Swal.fire({
         icon: "warning",
-        title: "Selecciona un banco",
-        text: "Debes seleccionar una entidad bancaria para pagar por PSE.",
+        title: "Teléfono no válido",
+        text: "Por reglamento de telefonía móvil en Colombia, el número de celular/WhatsApp debe tener exactamente 10 dígitos y comenzar por 3 (Ejemplo: 3001234567).",
+        confirmButtonColor: "#0047AB",
+      });
+      return;
+    }
+
+    if (!direccion.trim()) {
+      Swal.fire({
+        icon: "warning",
+        title: "Dirección requerida",
+        text: "Por favor indica la dirección de entrega de tu pedido.",
         confirmButtonColor: "#0047AB",
       });
       return;
@@ -172,40 +166,105 @@ function Carrito({
         total: total,
         productos: carrito,
         datosEnvio: datosEnvio,
-        metodoPago: metodoPago === "mercadopago" ? "Mercado Pago (Tarjeta/Saldo)" : `PSE (${selectedBanco})`,
+        metodoPago: "Mercado Pago (Tarjeta/Saldo)",
         codigoCupon: cuponAplicado?.codigo || null,
         descuento: descuento,
       });
 
+      // Si el método seleccionado es Mercado Pago, llamar al backend para generar el checkout
+      if (metodoPago === "mercadopago") {
+        const backendUrl = import.meta.env.VITE_BACKEND_URL || "http://localhost:3000";
+
+        // Ajustar proporcionalmente los precios si hay cupón para que la suma en Mercado Pago coincida exactamente con el total
+        const factorDescuento = subtotal > 0 ? total / subtotal : 1;
+        const itemsParaMercadoPago = carrito.map((p) => ({
+          id: String(p.idProductos || p.id),
+          title: `${p.Nombre_Producto} (Talla: ${p.Talla || "M"})`,
+          quantity: Number(p.cantidad || 1),
+          unit_price: Math.round(Number(p.Precio || 0) * factorDescuento),
+        }));
+
+        try {
+          const resp = await fetch(`${backendUrl}/api/create-preference`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              items: itemsParaMercadoPago,
+              payer: {
+                name: nombre,
+                email: correo,
+                phone: telefono,
+                cedula: cedula,
+              },
+              external_reference: pedidoResult?.idFactura || Date.now(),
+            }),
+          });
+
+          const data = await resp.json();
+
+          if (!resp.ok) {
+            throw new Error(data.error || "No se pudo generar la preferencia de pago en Mercado Pago");
+          }
+
+          if (data.init_point) {
+            vaciarCarrito();
+            await Swal.fire({
+              icon: "info",
+              title: "Redirigiendo a Mercado Pago...",
+              html: `
+                <p>Pedido <strong>#${pedidoResult.idFactura}</strong> registrado en Supabase.</p>
+                <p class="text-muted small">Te estamos llevando a Mercado Pago para que completes tu pago de forma segura.</p>
+              `,
+              showConfirmButton: false,
+              timer: 2000,
+            });
+            // Redirigir a la pasarela de pago oficial de Mercado Pago
+            window.location.href = data.init_point;
+            return;
+          }
+        } catch (mpErr) {
+          console.error("Error al conectar con Mercado Pago:", mpErr);
+          Swal.fire({
+            icon: "warning",
+            title: "Pedido registrado (Aviso Mercado Pago)",
+            html: `
+              <p>Tu orden <strong>#${pedidoResult.idFactura}</strong> quedó registrada en la base de datos.</p>
+              <div class="alert alert-warning text-start small mt-3">
+                <strong>Respuesta de la pasarela:</strong><br/>
+                <span class="text-danger">${mpErr.message}</span>
+                <hr class="my-2"/>
+                <strong>Pasos de verificación:</strong>
+                <ol class="mb-0 ps-3 mt-1">
+                  <li>Abre una terminal en la carpeta <code>backend</code>.</li>
+                  <li>Ejecuta <code>node server.js</code>.</li>
+                  <li>Asegúrate de colocar tu <code>MERCADOPAGO_ACCESS_TOKEN</code> en el archivo <code>backend/.env</code>.</li>
+                </ol>
+              </div>
+            `,
+            confirmButtonColor: "#0047AB",
+            confirmButtonText: "Ver mis pedidos",
+          }).then(() => {
+            vaciarCarrito();
+            setPagina("misPedidos");
+          });
+          return;
+        }
+      }
+
       vaciarCarrito();
 
-      if (metodoPago === "pse") {
-        Swal.fire({
-          icon: "success",
-          title: "¡Pago PSE Aprobado!",
-          html: `
-            <p>Tu pedido <strong>#${pedidoResult.idFactura}</strong> ha sido registrado con éxito en <strong>Supabase</strong>.</p>
-            <p class="text-muted small">Hemos generado tu guía de envío y número de seguimiento.</p>
-          `,
-          confirmButtonColor: "#20B2AA",
-          confirmButtonText: "Ver mis pedidos",
-        }).then(() => {
-          setPagina("misPedidos");
-        });
-      } else {
-        Swal.fire({
-          icon: "success",
-          title: "¡Compra Exitosa en Supabase!",
-          html: `
-            <p>Factura <strong>#${pedidoResult.idFactura}</strong> generada correctamente.</p>
-            <p class="text-muted small">El inventario se ha actualizado en tiempo real.</p>
-          `,
-          confirmButtonColor: "#20B2AA",
-          confirmButtonText: "Ver Seguimiento de Entrega",
-        }).then(() => {
-          setPagina("misPedidos");
-        });
-      }
+      Swal.fire({
+        icon: "success",
+        title: "¡Compra Exitosa en Supabase!",
+        html: `
+          <p>Factura <strong>#${pedidoResult.idFactura}</strong> generada correctamente.</p>
+          <p class="text-muted small">El inventario se ha actualizado en tiempo real.</p>
+        `,
+        confirmButtonColor: "#20B2AA",
+        confirmButtonText: "Ver Seguimiento de Entrega",
+      }).then(() => {
+        setPagina("misPedidos");
+      });
     } catch (err) {
       console.error("Error al procesar compra:", err);
       Swal.fire({
@@ -229,7 +288,7 @@ function Carrito({
       <div className="mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div>
           <h3 className="fw-bold mb-1" style={{ color: "#0047AB" }}>
-            🛒 Carrito de Compras Industrial
+            🛒 Carrito de Compras
           </h3>
           <p className="text-muted" style={{ fontSize: "14px" }}>
             Revisa tus artículos de dotación, aplica cupones y procesa tu pedido en Supabase.
@@ -271,7 +330,7 @@ function Carrito({
             }}
             onClick={() => setPagina("productos")}
           >
-            Explorar Catálogo EPP
+            Explorar Catálogo
           </button>
         </Motion.div>
       ) : (
@@ -492,26 +551,86 @@ function Carrito({
 
                   <div className="row g-2 mb-3">
                     <div className="col-sm-6">
-                      <label className="form-label fw-bold small text-muted">Cédula / NIT</label>
+                      <div className="d-flex justify-content-between align-items-center mb-1">
+                        <label className="form-label fw-bold small text-muted mb-0">Cédula / NIT</label>
+                        <span
+                          className={`badge ${
+                            cedula.length >= 6 && cedula.length <= 10
+                              ? "bg-success-subtle text-success border border-success-subtle"
+                              : "bg-light text-muted"
+                          }`}
+                          style={{ fontSize: "10px" }}
+                        >
+                          {cedula.length}/10
+                        </span>
+                      </div>
                       <input
                         type="text"
-                        className="form-control"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        maxLength={10}
+                        className={`form-control ${
+                          cedula && (cedula.length < 6 || cedula.length > 10)
+                            ? "is-invalid"
+                            : ""
+                        }`}
                         placeholder="Ej. 10203040"
                         value={cedula}
-                        onChange={(e) => setCedula(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/\D/g, "");
+                          if (val.length <= 10) setCedula(val);
+                        }}
                         required
                       />
+                      {cedula && (cedula.length < 6 || cedula.length > 10) && (
+                        <div className="invalid-feedback" style={{ fontSize: "11px" }}>
+                          Debe contener entre 6 y 10 dígitos.
+                        </div>
+                      )}
                     </div>
                     <div className="col-sm-6">
-                      <label className="form-label fw-bold small text-muted">Teléfono / WhatsApp</label>
+                      <div className="d-flex justify-content-between align-items-center mb-1">
+                        <label className="form-label fw-bold small text-muted mb-0">Teléfono / WhatsApp</label>
+                        <span
+                          className={`badge ${
+                            telefono.length === 10 && telefono.startsWith("3")
+                              ? "bg-success-subtle text-success border border-success-subtle"
+                              : "bg-light text-muted"
+                          }`}
+                          style={{ fontSize: "10px" }}
+                        >
+                          {telefono.length}/10
+                        </span>
+                      </div>
                       <input
                         type="tel"
-                        className="form-control"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        maxLength={10}
+                        className={`form-control ${
+                          telefono &&
+                          (telefono.length !== 10 || !telefono.startsWith("3"))
+                            ? "is-invalid"
+                            : ""
+                        }`}
                         placeholder="Ej. 3001234567"
                         value={telefono}
-                        onChange={(e) => setTelefono(e.target.value)}
+                        onChange={(e) => {
+                          let val = e.target.value.replace(/\D/g, "");
+                          // Si pegan con prefijo +57 internacional
+                          if (val.startsWith("57") && val.length > 10) {
+                            val = val.slice(2);
+                          }
+                          if (val.length <= 10) setTelefono(val);
+                        }}
                         required
                       />
+                      {telefono &&
+                        (telefono.length !== 10 || !telefono.startsWith("3")) && (
+                          <div className="invalid-feedback" style={{ fontSize: "11px" }}>
+                            10 dígitos iniciando por 3 (Ej: 3001234567).
+                          </div>
+                        )}
                     </div>
                   </div>
 
@@ -549,12 +668,8 @@ function Carrito({
                       <label
                         className="flex-fill p-2.5 border rounded-3 text-center cursor-pointer position-relative d-flex flex-column align-items-center justify-content-center"
                         style={{
-                          backgroundColor:
-                            metodoPago === "mercadopago"
-                              ? "rgba(32, 178, 170, 0.08)"
-                              : "#fff",
-                          borderColor:
-                            metodoPago === "mercadopago" ? "#20B2AA" : "#e2e8f0",
+                          backgroundColor: "rgba(32, 178, 170, 0.08)",
+                          borderColor: "#20B2AA",
                           cursor: "pointer",
                         }}
                       >
@@ -563,62 +678,14 @@ function Carrito({
                           name="payment"
                           value="mercadopago"
                           checked={metodoPago === "mercadopago"}
-                          onChange={() => setMetodoPago("mercadopago")}
+                          readOnly
                           className="position-absolute opacity-0"
                         />
                         <i className="bi bi-credit-card text-primary mb-1" style={{ fontSize: "1.3rem" }}></i>
                         <span className="fw-bold small text-dark">Mercado Pago</span>
                       </label>
-
-                      <label
-                        className="flex-fill p-2.5 border rounded-3 text-center cursor-pointer position-relative d-flex flex-column align-items-center justify-content-center"
-                        style={{
-                          backgroundColor:
-                            metodoPago === "pse"
-                              ? "rgba(32, 178, 170, 0.08)"
-                              : "#fff",
-                          borderColor:
-                            metodoPago === "pse" ? "#20B2AA" : "#e2e8f0",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <input
-                          type="radio"
-                          name="payment"
-                          value="pse"
-                          checked={metodoPago === "pse"}
-                          onChange={() => setMetodoPago("pse")}
-                          className="position-absolute opacity-0"
-                        />
-                        <i className="bi bi-bank text-info mb-1" style={{ fontSize: "1.3rem" }}></i>
-                        <span className="fw-bold small text-dark">PSE Débito</span>
-                      </label>
                     </div>
                   </div>
-
-                  {/* PSE Fields */}
-                  {metodoPago === "pse" && (
-                    <Motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: "auto" }}
-                      className="p-3 rounded-3 bg-light mb-4 border"
-                    >
-                      <label className="form-label fw-bold small text-muted">Selecciona tu Banco</label>
-                      <select
-                        className="form-select form-select-sm"
-                        value={selectedBanco}
-                        onChange={(e) => setSelectedBanco(e.target.value)}
-                        required={metodoPago === "pse"}
-                      >
-                        <option value="">Elegir banco...</option>
-                        {bancos.map((b) => (
-                          <option key={b.codigo} value={b.nombre}>
-                            {b.nombre}
-                          </option>
-                        ))}
-                      </select>
-                    </Motion.div>
-                  )}
 
                   {/* Resumen de costos */}
                   <div className="py-3 border-top border-bottom mb-4">
@@ -659,7 +726,7 @@ function Carrito({
                     {loadingCheckout ? (
                       <>
                         <span className="spinner-border spinner-border-sm me-2" role="status" />
-                        Guardando orden en Supabase...
+                        Conectando con Mercado Pago...
                       </>
                     ) : (
                       <>

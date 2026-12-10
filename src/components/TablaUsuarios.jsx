@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import Swal from "sweetalert2";
 import { authService } from "../services/authService";
+import { escapeHtml } from "../utils/sanitize";
 
 function TablaUsuarios() {
   const [usuarios, setUsuarios] = useState([]);
@@ -135,13 +136,13 @@ function TablaUsuarios() {
       html: `
         <div class="text-start px-2">
           <label class="form-label fw-bold mt-2">Nombres</label>
-          <input id="nombres" class="form-control" value="${user.Nombres || user.nombres || ""}">
+          <input id="nombres" class="form-control" value="${escapeHtml(user.Nombres || user.nombres || "")}">
           
           <label class="form-label fw-bold mt-3">Apellidos</label>
-          <input id="apellidos" class="form-control" value="${user.Apellidos || user.apellidos || ""}">
+          <input id="apellidos" class="form-control" value="${escapeHtml(user.Apellidos || user.apellidos || "")}">
           
           <label class="form-label fw-bold mt-3">Correo Electrónico</label>
-          <input id="correo" type="email" class="form-control" value="${user.Correo || user.correo || ""}">
+          <input id="correo" type="email" class="form-control" value="${escapeHtml(user.Correo || user.correo || "")}">
           
           <label class="form-label fw-bold mt-3">Nueva Contraseña (Opcional)</label>
           <input id="contrasena" type="password" class="form-control" placeholder="Dejar en blanco para no cambiar">

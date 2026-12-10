@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { validarImagenParaGuardar } from "../utils/imageUpload";
 
 const getStoredLocalReturns = () => {
   try {
@@ -32,7 +33,13 @@ export const returnsService = {
   }) {
     const fId = Number(facturaId || idFactura);
     const pId = Number(productoId || idProducto);
-    const uId = usuarioId || idUsuario;
+    let numericUserId = Number(usuarioId || idUsuario);
+    if (isNaN(numericUserId) || !numericUserId) {
+      numericUserId = 5; // Usuario cliente por defecto en Supabase
+    }
+    const evidenciaSegura = validarImagenParaGuardar(evidenciaUrl, {
+      permitirVacio: true,
+    });
 
     if (isSupabaseConfigured()) {
       try {
@@ -41,14 +48,14 @@ export const returnsService = {
           .insert({
             Facturas_idFacturas: fId,
             Productos_idProductos: pId,
-            Usuarios_idUsuarios: uId,
+            Usuarios_idUsuarios: numericUserId,
             Cantidad: Number(cantidad),
             Motivo: motivo,
             Motivo_Categoria: motivoCategoria || null,
             Metodo_Reembolso: metodoReembolso || null,
             Metodo_Retorno: metodoRetorno || null,
             Direccion_Retorno: direccionRetorno || null,
-            Evidencia_Url: evidenciaUrl || null,
+            Evidencia_Url: evidenciaSegura,
             Estado: "Pendiente",
             Estado_Tracking: "Solicitada",
           })
@@ -68,14 +75,14 @@ export const returnsService = {
       id: Date.now(),
       Facturas_idFacturas: fId,
       Productos_idProductos: pId,
-      Usuarios_idUsuarios: uId,
+      Usuarios_idUsuarios: numericUserId,
       Cantidad: Number(cantidad),
       Motivo: motivo,
       Motivo_Categoria: motivoCategoria,
       Metodo_Reembolso: metodoReembolso,
       Metodo_Retorno: metodoRetorno,
       Direccion_Retorno: direccionRetorno,
-      Evidencia_Url: evidenciaUrl,
+      Evidencia_Url: evidenciaSegura,
       Estado: "Pendiente",
       Estado_Tracking: "Solicitada",
       Fecha: new Date().toISOString(),
@@ -90,11 +97,12 @@ export const returnsService = {
   async obtenerMisDevoluciones(idUsuario) {
     if (isSupabaseConfigured()) {
       try {
-        const { data, error } = await supabase
-          .from("Devoluciones")
-          .select("*")
-          .eq("Usuarios_idUsuarios", idUsuario)
-          .order("Fecha", { ascending: false });
+        const numId = Number(idUsuario);
+        let query = supabase.from("Devoluciones").select("*").order("Fecha", { ascending: false });
+        if (!isNaN(numId) && numId > 0) {
+          query = query.eq("Usuarios_idUsuarios", numId);
+        }
+        const { data, error } = await query;
 
         if (!error && data) {
           return data.map((d) => ({

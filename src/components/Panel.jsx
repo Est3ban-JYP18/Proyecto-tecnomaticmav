@@ -3,6 +3,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import Swal from "sweetalert2";
 import { productService } from "../services/productService";
 import { orderService } from "../services/orderService";
+import { generarFacturaPDF } from "../utils/facturaPdf";
+
+const generarIdFallback = () => Date.now();
 
 function Panel({ usuario }) {
   const [productosBD, setProductosBD] = useState([]);
@@ -127,7 +130,7 @@ function Panel({ usuario }) {
       });
 
       const nuevaFactura = {
-        id: res.idFactura || Date.now(),
+        id: res.idFactura || generarIdFallback(),
         productos: items,
         total,
       };
@@ -381,9 +384,20 @@ function Panel({ usuario }) {
                         ))}
                       </div>
 
-                      <div className="d-flex justify-content-between pt-1 border-top fw-bold text-dark" style={{ fontSize: "13.5px" }}>
-                        <span>TOTAL</span>
-                        <span style={{ color: "#0047AB" }}>${factura.total.toLocaleString()}</span>
+                      <div className="d-flex justify-content-between align-items-center pt-2 border-top">
+                        <span className="fw-bold text-dark" style={{ fontSize: "13.5px" }}>TOTAL: <span style={{ color: "#0047AB" }}>${factura.total.toLocaleString()}</span></span>
+                        <button
+                          className="btn btn-sm btn-outline-primary"
+                          style={{ borderRadius: "8px", fontSize: "11px", padding: "4px 8px" }}
+                          onClick={() => generarFacturaPDF({
+                            factura: { idFacturas: factura.id, Total: factura.total, Fecha: new Date().toISOString() },
+                            detalles: factura.productos.map(p => ({ Nombre_Producto: p.nombre, Cantidad: p.cantidad, Precio_Unitario: p.precio })),
+                            usuario
+                          })}
+                          title="Descargar Factura PDF"
+                        >
+                          <i className="bi bi-file-earmark-pdf me-1"></i> PDF
+                        </button>
                       </div>
                     </motion.div>
                   ))

@@ -1,18 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Logo from "../assets/Logo.png";
-import SupabaseConfigModal from "./SupabaseConfigModal";
-import { isSupabaseConfigured, testSupabaseConnection } from "../lib/supabase";
 
 function Navbar({ setPagina, usuario, cantidadCarrito }) {
   const [menuAbierto, setMenuAbierto] = useState(false);
-  const [modalSupabaseAbierto, setModalSupabaseAbierto] = useState(false);
-  const [supabaseConectado, setSupabaseConectado] = useState(null);
-
-  useEffect(() => {
-    testSupabaseConnection().then((res) => {
-      setSupabaseConectado(res.connected);
-    });
-  }, []);
 
   const ir = (pag) => {
     setPagina(pag);
@@ -81,49 +71,6 @@ function Navbar({ setPagina, usuario, cantidadCarrito }) {
           <div className={`collapse navbar-collapse ${menuAbierto ? "show" : ""}`} id="navbarNav">
             <ul className="navbar-nav ms-auto align-items-lg-center gap-2 mt-3 mt-lg-0">
 
-              {/* BOTÓN ESTADO SUPABASE */}
-              <li className="nav-item">
-                <button
-                  type="button"
-                  onClick={() => setModalSupabaseAbierto(true)}
-                  className="btn btn-sm d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill"
-                  style={{
-                    background: supabaseConectado
-                      ? "rgba(16, 185, 129, 0.15)"
-                      : "rgba(245, 158, 11, 0.15)",
-                    border: `1px solid ${
-                      supabaseConectado
-                        ? "rgba(16, 185, 129, 0.4)"
-                        : "rgba(245, 158, 11, 0.4)"
-                    }`,
-                    color: supabaseConectado ? "#34d399" : "#fbbf24",
-                    fontSize: "12px",
-                    fontWeight: "600",
-                    transition: "all 0.2s ease",
-                  }}
-                  title="Configurar y probar conexión con Supabase"
-                >
-                  <span
-                    className="rounded-circle"
-                    style={{
-                      width: 8,
-                      height: 8,
-                      backgroundColor: supabaseConectado ? "#10B981" : "#F59E0B",
-                      boxShadow: supabaseConectado
-                        ? "0 0 8px #10B981"
-                        : "0 0 8px #F59E0B",
-                    }}
-                  />
-                  <span>
-                    {supabaseConectado === null
-                      ? "⚡ Supabase..."
-                      : supabaseConectado
-                      ? "⚡ Supabase Conectado"
-                      : "⚡ Supabase (Demo)"}
-                  </span>
-                </button>
-              </li>
-
               {/* INICIO */}
               <li className="nav-item">
                 <span
@@ -157,7 +104,7 @@ function Navbar({ setPagina, usuario, cantidadCarrito }) {
                     }}
                     onClick={() => ir("productos")}
                   >
-                    <i className="bi bi-grid me-1"></i> Catálogo EPP
+                    <i className="bi bi-grid me-1"></i> Catálogo
                   </span>
                 </li>
               )}
@@ -252,6 +199,23 @@ function Navbar({ setPagina, usuario, cantidadCarrito }) {
                       onClick={() => ir("tablaProductos")}
                     >
                       <i className="bi bi-box-seam me-1"></i> Catálogo CRUD
+                    </span>
+                  </li>
+
+                  <li className="nav-item">
+                    <span
+                      className="nav-link text-white"
+                      style={{ 
+                        cursor: "pointer", 
+                        fontWeight: "500", 
+                        fontSize: "14.5px",
+                        padding: "8px 16px",
+                        borderRadius: "8px",
+                        transition: "all 0.3s ease"
+                      }}
+                      onClick={() => ir("gestionStock")}
+                    >
+                      <i className="bi bi-boxes me-1"></i> Inventario & Stock
                     </span>
                   </li>
 
@@ -371,11 +335,6 @@ function Navbar({ setPagina, usuario, cantidadCarrito }) {
           </div>
         </div>
       </nav>
-
-      <SupabaseConfigModal
-        isOpen={modalSupabaseAbierto}
-        onClose={() => setModalSupabaseAbierto(false)}
-      />
     </>
   );
 }

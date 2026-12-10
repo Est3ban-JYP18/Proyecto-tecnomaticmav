@@ -24,15 +24,6 @@ const slideRight = {
   }
 };
 
-const fadeInUp = {
-  hidden: { opacity: 0, y: 40 },
-  visible: { 
-    opacity: 1, 
-    y: 0, 
-    transition: { duration: 0.6, ease: "easeOut" } 
-  }
-};
-
 function SobreNosotros() {
   return (
     <section id="sobrenosotros" className="py-5" style={{ backgroundColor: "#f8f9fa", overflowX: "hidden" }}>

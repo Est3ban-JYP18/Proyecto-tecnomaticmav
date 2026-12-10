@@ -5,11 +5,12 @@ import ResumenAdmin from "./ResumenAdmin";
 import { orderService } from "../services/orderService";
 import { returnsService } from "../services/returnsService";
 import { quoteService } from "../services/quoteService";
+import { generarFacturaPDF } from "../utils/facturaPdf";
 
 function TablaCotizaciones() {
   const [facturas, setFacturas] = useState([]);
   const [devoluciones, setDevoluciones] = useState([]);
-  const [cotizaciones, setCotizaciones] = useState([]);
+  const [_cotizaciones, setCotizaciones] = useState([]);
   const [seccion, setSeccion] = useState("pedidos"); // "pedidos" | "devoluciones" | "cotizaciones"
   
   // Pedidos states
@@ -419,9 +420,24 @@ function TablaCotizaciones() {
                                   fontSize: "12px",
                                   padding: "6px 12px"
                                 }}
-                                onClick={() => verDetail(f)}
+                                onClick={() => verDetalle(f)}
                               >
                                 Ver
+                              </button>
+                              <button
+                                className="btn btn-sm btn-outline-primary"
+                                style={{
+                                  borderRadius: "8px",
+                                  fontSize: "12px",
+                                  padding: "6px 10px"
+                                }}
+                                title="Descargar Factura PDF"
+                                onClick={async () => {
+                                  const dets = await orderService.obtenerDetallePedido(f.idFacturas || f.id);
+                                  generarFacturaPDF({ factura: f, detalles: dets });
+                                }}
+                              >
+                                <i className="bi bi-file-earmark-pdf"></i>
                               </button>
                               <button
                                 className="btn btn-sm btn-outline-warning text-dark"
@@ -562,6 +578,14 @@ function TablaCotizaciones() {
                     ))}
                   </div>
                 )}
+
+                <button
+                  className="btn btn-outline-primary w-100 mt-3 fw-bold py-2"
+                  style={{ borderRadius: "12px", fontSize: "13px" }}
+                  onClick={() => generarFacturaPDF({ factura: facturaSeleccionada, detalles })}
+                >
+                  <i className="bi bi-file-earmark-pdf me-1.5"></i> Descargar Factura en PDF
+                </button>
               </div>
             </motion.div>
           )}

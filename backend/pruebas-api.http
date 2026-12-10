@@ -1,0 +1,197 @@
+### ==============================================================================
+### BATERÍA DE PRUEBAS API REST - TECNOMATIC MAV (EVIDENCIA ACADÉMICA)
+### ==============================================================================
+### Instrucciones:
+### Si tienes la extensión "REST Client" o "Thunder Client" en VS Code, 
+### verás un botón "Send Request" encima de cada petición. Haz clic para probar.
+
+@baseUrl = http://localhost:3000
+
+### ------------------------------------------------------------------------------
+### 1. HEALTH CHECK Y BIENVENIDA (GET)
+### ------------------------------------------------------------------------------
+
+### 1.1 Verificación general del estado del servidor y rutas activas
+GET {{baseUrl}}/
+Accept: application/json
+
+### 1.2 Verificación de salud y uptime
+GET {{baseUrl}}/api/health
+Accept: application/json
+
+
+### ------------------------------------------------------------------------------
+### 2. AUTENTICACIÓN JWT Y MIDDLEWARE (verifyToken)
+### ------------------------------------------------------------------------------
+
+### 2.1 [POST] Iniciar sesión y obtener Bearer Token (200 OK)
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "correo": "admin@tecnomaticmav.com",
+  "contrasena": "Admin123*"
+}
+
+### 2.2 [GET] Acceso a ruta protegida SIN TOKEN (Código esperado: 401 Unauthorized)
+GET {{baseUrl}}/api/admin/perfil-protegido
+Accept: application/json
+
+### 2.3 [GET] Acceso a ruta protegida CON TOKEN VÁLIDO (Código esperado: 200 OK)
+# Pega aquí el token generado por el endpoint 2.1 o usa la variable automática
+@authToken = {{login.response.body.token}}
+GET {{baseUrl}}/api/admin/perfil-protegido
+Authorization: Bearer {{authToken}}
+Accept: application/json
+
+
+### ------------------------------------------------------------------------------
+### 3. CRUD DE PRODUCTOS (GET, POST, PUT, DELETE)
+### ------------------------------------------------------------------------------
+
+### 2.1 [GET] Listar todos los productos
+GET {{baseUrl}}/api/productos
+Accept: application/json
+
+### 2.2 [GET] Consultar producto por ID existente (ej: ID 1)
+GET {{baseUrl}}/api/productos/1
+Accept: application/json
+
+### 2.3 [GET] Filtrar productos por búsqueda
+GET {{baseUrl}}/api/productos?busqueda=Casco
+Accept: application/json
+
+### 2.4 [POST] Crear un nuevo producto industrial (Código esperado: 201 Created)
+POST {{baseUrl}}/api/productos
+Content-Type: application/json
+
+{
+  "Nombre_Producto": "Careta de Soldar Fotosensible Pro",
+  "Tipo": "Protección Facial Industrial",
+  "Descripcion": "Careta electrónica con oscurecimiento automático DIN 9-13 y celdas solares.",
+  "Precio": 145000,
+  "Categoria_producto_idCategoria": 3,
+  "Stock": 15,
+  "Marca": "Tecnomatic Welding"
+}
+
+### 2.5 [PUT] Actualizar producto existente (ej: modificar precio y stock del producto 1)
+PUT {{baseUrl}}/api/productos/1
+Content-Type: application/json
+
+{
+  "Nombre_Producto": "Casco de Seguridad Dielectrico Clase E (Edición Especial)",
+  "Precio": 48500,
+  "Stock": 50,
+  "Estado": "Activo"
+}
+
+### 2.6 [DELETE] Eliminar un producto del catálogo (ej: ID 2)
+DELETE {{baseUrl}}/api/productos/2
+Accept: application/json
+
+
+### ------------------------------------------------------------------------------
+### 3. CRUD DE COTIZACIONES (GET, POST, PUT, DELETE)
+### ------------------------------------------------------------------------------
+
+### 3.1 [GET] Listar todas las solicitudes de cotización
+GET {{baseUrl}}/api/cotizaciones
+Accept: application/json
+
+### 3.2 [POST] Registrar una nueva cotización empresarial (Código esperado: 201 Created)
+POST {{baseUrl}}/api/cotizaciones
+Content-Type: application/json
+
+{
+  "cliente": "Constructora Bolívar S.A.",
+  "correo": "compras@constructorabolivar.com",
+  "telefono": "3209876543",
+  "mensaje": "Requerimos cotización urgente para 50 cascos y 30 pares de botas dielecticas.",
+  "productos": [
+    { "idProducto": 1, "nombre": "Casco Dielectrico", "cantidad": 50 },
+    { "idProducto": 4, "nombre": "Botas Composite", "cantidad": 30 }
+  ]
+}
+
+### 3.3 [PUT] Actualizar el estado de una cotización (ej: ID 1 a 'Respondida')
+PUT {{baseUrl}}/api/cotizaciones/1
+Content-Type: application/json
+
+{
+  "estado": "Respondida"
+}
+
+### 3.4 [DELETE] Eliminar una solicitud de cotización (ej: ID 1)
+DELETE {{baseUrl}}/api/cotizaciones/1
+Accept: application/json
+
+
+### ------------------------------------------------------------------------------
+### 4. CATEGORÍAS E INVENTARIO / STOCK (GET, PUT)
+### ------------------------------------------------------------------------------
+
+### 4.1 [GET] Listar categorías
+GET {{baseUrl}}/api/categorias
+Accept: application/json
+
+### 4.2 [GET] Listar stock actual de almacén
+GET {{baseUrl}}/api/stock
+Accept: application/json
+
+### 4.3 [PUT] Ajuste manual de stock para un producto (ej: ID 1 a 60 unidades)
+PUT {{baseUrl}}/api/stock/1
+Content-Type: application/json
+
+{
+  "cantidad": 60
+}
+
+
+### ------------------------------------------------------------------------------
+### 5. PAGOS Y SERVICIOS BANCARIOS (GET, POST)
+### ------------------------------------------------------------------------------
+
+### 5.1 [GET] Consultar lista de bancos para PSE Colombia
+GET {{baseUrl}}/api/bancos-pse
+Accept: application/json
+
+### 5.2 [POST] Crear preferencia de pago Mercado Pago (Simulación de Checkout)
+POST {{baseUrl}}/api/create-preference
+Content-Type: application/json
+
+{
+  "items": [
+    {
+      "id": "1",
+      "title": "Casco de Seguridad Dielectrico",
+      "quantity": 2,
+      "unit_price": 45000
+    }
+  ],
+  "payer": {
+    "name": "Carlos Gomez",
+    "email": "carlos.gomez@test.com",
+    "phone": "3112223344",
+    "cedula": "1020304050"
+  },
+  "external_reference": "PEDIDO-TEST-001"
+}
+
+
+### ------------------------------------------------------------------------------
+### 6. PRUEBA DE CONTROL DE ERRORES (CÓDIGOS 400 Y 404)
+### ------------------------------------------------------------------------------
+
+### 6.1 [POST] Enviar producto sin campos requeridos (Código esperado: 400 Bad Request)
+POST {{baseUrl}}/api/productos
+Content-Type: application/json
+
+{
+  "Tipo": "Incompleto"
+}
+
+### 6.2 [GET] Consultar ruta que no existe (Código esperado: 404 Not Found)
+GET {{baseUrl}}/api/ruta-que-no-existe
+Accept: application/json

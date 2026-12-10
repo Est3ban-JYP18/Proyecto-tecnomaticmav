@@ -59,7 +59,7 @@ export const authService = {
           p_correo: emailLimpio,
           p_contrasena: contrasena,
         });
-        const userProfile = profiles?.[0];
+        const userProfile = Array.isArray(profiles) ? profiles[0] : profiles;
 
         if (userProfile && !profileErr) {
           const rolNombre = userProfile.Roles_idRoles === 1 ? "admin" : userProfile.Roles_idRoles === 2 ? "contador" : "cliente";
@@ -140,7 +140,7 @@ export const authService = {
           p_correo: emailLimpio,
           p_contrasena: contrasena,
         });
-        const nuevoUsuario = usuarios?.[0];
+        const nuevoUsuario = Array.isArray(usuarios) ? usuarios[0] : usuarios;
 
         if (insertError || !nuevoUsuario) throw insertError || new Error("No se pudo crear el usuario.");
 

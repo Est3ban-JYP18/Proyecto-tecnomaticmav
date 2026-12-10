@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import Swal from "sweetalert2";
 import { returnsService } from "../services/returnsService";
 import { orderService } from "../services/orderService";
+import { resolverImagenEvidencia } from "../utils/imageUpload";
+import SelectorImagenLocal from "./SelectorImagenLocal";
 
 function Devoluciones() {
   const [devoluciones, setDevoluciones] = useState([]);
@@ -31,6 +33,7 @@ function Devoluciones() {
   const [metodoRet, setMetodoRet] = useState("EntregaSucursal");
   const [dirRetorno, setDirRetorno] = useState("");
   const [notasDev, setNotasDev] = useState("");
+  const [evidenciaDev, setEvidenciaDev] = useState("");
   const [guardandoDevolucion, setGuardandoDevolucion] = useState(false);
 
   const abrirModalCreacionManual = async () => {
@@ -43,6 +46,7 @@ function Devoluciones() {
     setCantidadDev(1);
     setNotasDev("");
     setDirRetorno("");
+    setEvidenciaDev("");
 
     try {
       const data = await orderService.obtenerTodasLasFacturas();
@@ -116,7 +120,7 @@ function Devoluciones() {
         metodoReembolso: metodoReem,
         metodoRetorno: metodoRet,
         direccionRetorno: dirRetorno,
-        evidenciaUrl: null,
+        evidenciaUrl: evidenciaDev || null,
       });
 
       Swal.fire({
@@ -481,25 +485,31 @@ function Devoluciones() {
                         </div>
                       )}
 
-                      {devolucionSeleccionada.Evidencia_Url && (
-                        <div className="mb-3">
-                          <span className="small text-muted d-block mb-1">Foto de Evidencia:</span>
-                          <img 
-                            src={devolucionSeleccionada.Evidencia_Url} 
-                            alt="Evidencia" 
-                            className="img-fluid img-thumbnail rounded-3 shadow-sm" 
-                            style={{ maxHeight: "150px", cursor: "pointer" }}
-                            onClick={() => {
-                              Swal.fire({
-                                imageUrl: devolucionSeleccionada.Evidencia_Url,
-                                imageAlt: "Foto de evidencia completa",
-                                confirmButtonColor: "#0047AB"
-                              });
-                            }}
-                          />
-                          <span className="d-block small text-muted mt-1">(Haz click para agrandar la imagen)</span>
-                        </div>
-                      )}
+                      {(() => {
+                        const evidenciaSegura = resolverImagenEvidencia(
+                          devolucionSeleccionada.Evidencia_Url
+                        );
+                        if (!evidenciaSegura) return null;
+                        return (
+                          <div className="mb-3">
+                            <span className="small text-muted d-block mb-1">Foto de Evidencia:</span>
+                            <img 
+                              src={evidenciaSegura} 
+                              alt="Evidencia" 
+                              className="img-fluid img-thumbnail rounded-3 shadow-sm" 
+                              style={{ maxHeight: "150px", cursor: "pointer" }}
+                              onClick={() => {
+                                Swal.fire({
+                                  imageUrl: evidenciaSegura,
+                                  imageAlt: "Foto de evidencia completa",
+                                  confirmButtonColor: "#0047AB"
+                                });
+                              }}
+                            />
+                            <span className="d-block small text-muted mt-1">(Haz click para agrandar la imagen)</span>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {/* Panel derecho: Acciones del Administrador */}
@@ -811,6 +821,17 @@ function Devoluciones() {
                               value={notasDev}
                               onChange={(e) => setNotasDev(e.target.value)}
                               style={{ borderRadius: "10px" }}
+                            />
+                          </div>
+
+                          {/* Evidencia fotográfica local */}
+                          <div className="col-12">
+                            <SelectorImagenLocal
+                              value={evidenciaDev}
+                              onChange={setEvidenciaDev}
+                              carpeta="devoluciones"
+                              label="Foto de Evidencia desde el computador (Opcional)"
+                              disabled={guardandoDevolucion}
                             />
                           </div>
                         </>

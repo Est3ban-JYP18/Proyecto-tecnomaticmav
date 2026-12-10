@@ -3,6 +3,128 @@ import { motion as Motion } from "framer-motion";
 import Swal from "sweetalert2";
 import { productService } from "../services/productService";
 import { inventoryService } from "../services/inventoryService";
+import { escapeHtml } from "../utils/sanitize";
+import {
+  ACCEPT_IMAGE_ATTR,
+  DEFAULT_IMAGE_FALLBACK,
+  DEFAULT_PRODUCT_IMAGE_PATH,
+  esImagenSegura,
+  formatearTamanoArchivo,
+  resolverImagenProducto,
+  subirImagenLocal,
+} from "../utils/imageUpload";
+
+const construirBloqueCargaImagen = (previewInicial) => `
+  <label class="form-label fw-bold mt-3 d-block">
+    <i class="bi bi-shield-check text-success me-1"></i>Imagen del Producto (desde el computador)
+  </label>
+  <input id="imagen-archivo" type="file" accept="${ACCEPT_IMAGE_ATTR}" class="d-none">
+  <div
+    id="imagen-dropzone"
+    class="border rounded-3 p-3 bg-light"
+    style="border-style: dashed !important; border-width: 2px !important; border-color: #cbd5e1 !important; cursor: pointer;"
+  >
+    <div class="d-flex align-items-center gap-3">
+      <img
+        id="imagen-preview"
+        src="${escapeHtml(previewInicial)}"
+        alt="Vista previa"
+        class="rounded-3 border bg-white shadow-sm"
+        style="width: 68px; height: 68px; object-fit: cover; flex-shrink: 0;"
+      >
+      <div class="flex-grow-1">
+        <div class="d-flex flex-wrap gap-2 mb-1">
+          <button type="button" id="btn-seleccionar-imagen" class="btn btn-sm btn-primary fw-semibold" style="border-radius: 8px;">
+            <i class="bi bi-folder2-open me-1"></i>Elegir del computador
+          </button>
+          <button type="button" id="btn-quitar-imagen" class="btn btn-sm btn-outline-secondary" style="border-radius: 8px;">
+            Restaurar
+          </button>
+        </div>
+        <div id="imagen-estado" class="text-muted" style="font-size: 11.5px;">
+          Arrastra una imagen o haz clic para seleccionarla (JPG, PNG, WEBP o GIF · máx. 5 MB). No se permiten enlaces externos.
+        </div>
+      </div>
+    </div>
+  </div>
+`;
+
+const vincularEventosCargaImagen = ({ imagenInicial, onChange, onProcesando }) => {
+  const inputArchivo = document.getElementById("imagen-archivo");
+  const dropzone = document.getElementById("imagen-dropzone");
+  const btnSeleccionar = document.getElementById("btn-seleccionar-imagen");
+  const btnQuitar = document.getElementById("btn-quitar-imagen");
+  const preview = document.getElementById("imagen-preview");
+  const estado = document.getElementById("imagen-estado");
+
+  if (!inputArchivo || !dropzone || !preview || !estado) return;
+
+  const procesarArchivo = async (file) => {
+    if (!file) return;
+    onProcesando(true);
+    estado.className = "text-primary fw-semibold";
+    estado.textContent = "Validando seguridad y optimizando imagen...";
+
+    try {
+      const resultado = await subirImagenLocal(file, "productos");
+      onChange(resultado.url);
+      preview.src = resultado.dataUrl;
+      estado.className = "text-success fw-semibold";
+      estado.textContent = `✓ ${resultado.originalName} (${resultado.width}×${resultado.height}px · ${formatearTamanoArchivo(resultado.sizeBytes)})`;
+    } catch (err) {
+      estado.className = "text-danger fw-semibold";
+      estado.textContent = `⚠ ${err?.message || "Archivo no válido. Usa JPG, PNG, WEBP o GIF."}`;
+    } finally {
+      onProcesando(false);
+      inputArchivo.value = "";
+    }
+  };
+
+  btnSeleccionar?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    inputArchivo.click();
+  });
+
+  dropzone.addEventListener("click", () => {
+    inputArchivo.click();
+  });
+
+  dropzone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropzone.style.borderColor = "#0047AB";
+    dropzone.style.backgroundColor = "rgba(0, 71, 171, 0.05)";
+  });
+
+  dropzone.addEventListener("dragleave", () => {
+    dropzone.style.borderColor = "#cbd5e1";
+    dropzone.style.backgroundColor = "";
+  });
+
+  dropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropzone.style.borderColor = "#cbd5e1";
+    dropzone.style.backgroundColor = "";
+    const file = e.dataTransfer?.files?.[0];
+    if (file) procesarArchivo(file);
+  });
+
+  inputArchivo.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (file) procesarArchivo(file);
+  });
+
+  btnQuitar?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onChange(DEFAULT_PRODUCT_IMAGE_PATH);
+    preview.src = DEFAULT_IMAGE_FALLBACK;
+    estado.className = "text-muted";
+    estado.textContent =
+      imagenInicial && imagenInicial !== DEFAULT_PRODUCT_IMAGE_PATH
+        ? "Se restauró la imagen por defecto. Puedes elegir otro archivo del computador."
+        : "Imagen por defecto seleccionada. Puedes subir una imagen desde tu computador.";
+    inputArchivo.value = "";
+  });
+};
 
 function TablaProductos() {
   const [productos, setProductos] = useState([]);
@@ -48,6 +170,9 @@ function TablaProductos() {
       .map((c) => `<option value="${c.id || c.idCategorias}">${c.nombre}</option>`)
       .join("");
 
+    let imagenSeleccionada = DEFAULT_PRODUCT_IMAGE_PATH;
+    let procesandoImagen = false;
+
     const { value: form } = await Swal.fire({
       title: '<h5 class="fw-bold mb-0" style="color: #0047AB">Agregar Producto a Supabase</h5>',
       html: `
@@ -83,8 +208,7 @@ function TablaProductos() {
             </div>
           </div>
 
-          <label class="form-label fw-bold mt-3">Ruta / URL Imagen</label>
-          <input id="imagen" class="form-control" placeholder="Ej. /src/assets/guantes.jpg">
+          ${construirBloqueCargaImagen(DEFAULT_IMAGE_FALLBACK)}
           
           <label class="form-label fw-bold mt-3">Categoría</label>
           <select id="categoria" class="form-select">
@@ -106,7 +230,25 @@ function TablaProductos() {
       confirmButtonColor: "#20B2AA",
       cancelButtonColor: "#6c757d",
       customClass: { popup: "rounded-4" },
+      didOpen: () => {
+        vincularEventosCargaImagen({
+          imagenInicial: DEFAULT_PRODUCT_IMAGE_PATH,
+          onChange: (nuevaImg) => {
+            imagenSeleccionada = nuevaImg;
+          },
+          onProcesando: (estado) => {
+            procesandoImagen = estado;
+            const confirmBtn = Swal.getConfirmButton();
+            if (confirmBtn) confirmBtn.disabled = estado;
+          },
+        });
+      },
       preConfirm: () => {
+        if (procesandoImagen) {
+          Swal.showValidationMessage("Espera un momento mientras se valida la imagen seleccionada...");
+          return false;
+        }
+
         const nombre = document.getElementById("nombre").value.trim();
         const tipo = document.getElementById("tipo").value.trim();
         const descripcion = document.getElementById("descripcion").value.trim();
@@ -114,7 +256,6 @@ function TablaProductos() {
         const stock = document.getElementById("stock").value;
         const marca = document.getElementById("marca").value.trim();
         const stockMinimo = document.getElementById("stockMinimo").value;
-        const imagen = document.getElementById("imagen").value.trim();
         const categoria = document.getElementById("categoria").value;
         const estado = document.getElementById("estado").value;
 
@@ -131,7 +272,7 @@ function TablaProductos() {
           stock: stock !== "" ? Number(stock) : 0,
           marca: marca || "Tecnomatic",
           stockMinimo: Number(stockMinimo || 5),
-          imagen: imagen || "/src/assets/icono.png",
+          imagen: imagenSeleccionada || DEFAULT_PRODUCT_IMAGE_PATH,
           categoria: Number(categoria),
           estado,
         };
@@ -174,32 +315,37 @@ function TablaProductos() {
       )
       .join("");
 
+    let imagenSeleccionada = esImagenSegura(prod.Imagen)
+      ? prod.Imagen
+      : DEFAULT_PRODUCT_IMAGE_PATH;
+    const previewActual = resolverImagenProducto(prod);
+    let procesandoImagen = false;
+
     const { value: form } = await Swal.fire({
       title: '<h5 class="fw-bold mb-0" style="color: #0047AB">Editar Producto</h5>',
       html: `
         <div class="text-start px-2">
           <label class="form-label fw-bold mt-2">Nombre del Producto</label>
-          <input id="nombre" class="form-control" value="${prod.Nombre_Producto}">
+          <input id="nombre" class="form-control" value="${escapeHtml(prod.Nombre_Producto)}">
           
           <label class="form-label fw-bold mt-3">Tipo</label>
-          <input id="tipo" class="form-control" value="${prod.Tipo || ""}">
+          <input id="tipo" class="form-control" value="${escapeHtml(prod.Tipo || "")}">
           
           <label class="form-label fw-bold mt-3">Descripción</label>
-          <textarea id="descripcion" class="form-control" rows="2">${prod.Descripcion || ""}</textarea>
+          <textarea id="descripcion" class="form-control" rows="2">${escapeHtml(prod.Descripcion || "")}</textarea>
           
           <div class="row g-2 mt-2">
             <div class="col-6">
               <label class="form-label fw-bold">Precio ($ COP)</label>
-              <input id="precio" type="number" class="form-control" value="${prod.Precio}">
+              <input id="precio" type="number" class="form-control" value="${Number(prod.Precio) || 0}">
             </div>
             <div class="col-6">
               <label class="form-label fw-bold">Stock</label>
-              <input id="stock" type="number" class="form-control" value="${prod.Stock ?? 0}" min="0">
+              <input id="stock" type="number" class="form-control" value="${Number(prod.Stock ?? 0)}" min="0">
             </div>
           </div>
           
-          <label class="form-label fw-bold mt-3">Ruta / URL Imagen</label>
-          <input id="imagen" class="form-control" value="${prod.Imagen || ""}">
+          ${construirBloqueCargaImagen(previewActual)}
           
           <label class="form-label fw-bold mt-3">Categoría</label>
           <select id="categoria" class="form-select">
@@ -221,13 +367,30 @@ function TablaProductos() {
       confirmButtonColor: "#20B2AA",
       cancelButtonColor: "#6c757d",
       customClass: { popup: "rounded-4" },
+      didOpen: () => {
+        vincularEventosCargaImagen({
+          imagenInicial: imagenSeleccionada,
+          onChange: (nuevaImg) => {
+            imagenSeleccionada = nuevaImg;
+          },
+          onProcesando: (estado) => {
+            procesandoImagen = estado;
+            const confirmBtn = Swal.getConfirmButton();
+            if (confirmBtn) confirmBtn.disabled = estado;
+          },
+        });
+      },
       preConfirm: () => {
+        if (procesandoImagen) {
+          Swal.showValidationMessage("Espera un momento mientras se valida la imagen seleccionada...");
+          return false;
+        }
+
         const nombre = document.getElementById("nombre").value.trim();
         const tipo = document.getElementById("tipo").value.trim();
         const descripcion = document.getElementById("descripcion").value.trim();
         const precio = document.getElementById("precio").value;
         const stock = document.getElementById("stock").value;
-        const imagen = document.getElementById("imagen").value.trim();
         const categoria = document.getElementById("categoria").value;
         const estado = document.getElementById("estado").value;
 
@@ -242,7 +405,7 @@ function TablaProductos() {
           descripcion,
           precio: Number(precio),
           stock: stock !== "" ? Number(stock) : 0,
-          imagen: imagen || "/src/assets/icono.png",
+          imagen: imagenSeleccionada || DEFAULT_PRODUCT_IMAGE_PATH,
           categoria: Number(categoria),
           estado,
         };
@@ -266,7 +429,7 @@ function TablaProductos() {
         Swal.fire({
           icon: "error",
           title: "Error",
-          text: "No se pudo actualizar el producto.",
+          text: e.message || "No se pudo actualizar el producto.",
           confirmButtonColor: "#0047AB",
         });
       }
@@ -282,20 +445,20 @@ function TablaProductos() {
       Swal.close();
 
       const { value: formValues } = await Swal.fire({
-        title: `<h5 class="fw-bold" style="color:#0047AB">Ficha Técnica: ${prod.Nombre_Producto}</h5>`,
+        title: `<h5 class="fw-bold" style="color:#0047AB">Ficha Técnica: ${escapeHtml(prod.Nombre_Producto)}</h5>`,
         html: `
           <div class="text-start px-2 small">
             <label class="form-label fw-bold">Marca Fabricante</label>
-            <input id="cat-marca" class="form-control form-control-sm mb-2" value="${cat.atributos?.marca || prod.Marca || ""}">
+            <input id="cat-marca" class="form-control form-control-sm mb-2" value="${escapeHtml(cat.atributos?.marca || prod.Marca || "")}">
 
             <label class="form-label fw-bold">Material de Fabricación</label>
-            <input id="cat-material" class="form-control form-control-sm mb-2" value="${cat.atributos?.material || prod.Material || ""}">
+            <input id="cat-material" class="form-control form-control-sm mb-2" value="${escapeHtml(cat.atributos?.material || prod.Material || "")}">
 
             <label class="form-label fw-bold">Nivel / Certificación de Protección</label>
-            <input id="cat-proteccion" class="form-control form-control-sm mb-2" value="${cat.atributos?.nivelProteccion || prod.Nivel_Proteccion || ""}">
+            <input id="cat-proteccion" class="form-control form-control-sm mb-2" value="${escapeHtml(cat.atributos?.nivelProteccion || prod.Nivel_Proteccion || "")}">
 
             <label class="form-label fw-bold">Stock Mínimo para Alertas</label>
-            <input id="cat-stockmin" type="number" class="form-control form-control-sm mb-2" value="${cat.atributos?.stockMinimo || prod.Stock_Minimo || 5}">
+            <input id="cat-stockmin" type="number" class="form-control form-control-sm mb-2" value="${Number(cat.atributos?.stockMinimo || prod.Stock_Minimo || 5)}">
           </div>
         `,
         focusConfirm: false,
@@ -386,14 +549,14 @@ function TablaProductos() {
           <td class="text-start fw-bold ${m.Tipo_Movimiento === 'Entrada' ? 'text-success' : 'text-danger'}">${m.Tipo_Movimiento}</td>
           <td>${Number(m.Cantidad || 0)}</td>
           <td>${m.Fecha ? new Date(m.Fecha).toLocaleString("es-CO") : "Sin fecha"}</td>
-          <td class="text-start">${m.Observacion || "Sin observación"}</td>
+          <td class="text-start">${escapeHtml(m.Observacion || "Sin observación")}</td>
         </tr>`
             )
             .join("")
         : `<tr><td colspan="4" class="text-muted py-4">No hay movimientos registrados para este producto.</td></tr>`;
 
       Swal.fire({
-        title: `Movimientos: ${producto.Nombre_Producto}`,
+        title: `Movimientos: ${escapeHtml(producto.Nombre_Producto)}`,
         html: `<div class="table-responsive text-center"><table class="table table-sm align-middle"><thead><tr><th class="text-start">Tipo</th><th>Cantidad</th><th>Fecha</th><th class="text-start">Observación</th></tr></thead><tbody>${filas}</tbody></table></div>`,
         width: "850px",
         confirmButtonText: "Cerrar",
@@ -601,12 +764,13 @@ function TablaProductos() {
                     <td className="fw-semibold text-dark">
                       <div className="d-flex align-items-center gap-2">
                         <img
-                          src={p.Imagen || "/src/assets/icono.png"}
+                          src={resolverImagenProducto(p)}
                           alt={p.Nombre_Producto}
                           className="rounded-2 object-fit-cover shadow-sm"
                           style={{ width: 36, height: 36 }}
                           onError={(e) => {
-                            e.target.src = "/src/assets/icono.png";
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = DEFAULT_IMAGE_FALLBACK;
                           }}
                         />
                         <div>

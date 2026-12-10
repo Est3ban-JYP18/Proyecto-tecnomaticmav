@@ -41,7 +41,7 @@ export const inventoryService = {
   },
 
   // Ajustar stock manual (Entrada / Salida)
-  async ajustarStock({ idProducto, cantidad, tipo, observacion, usuarioId = null }) {
+  async ajustarStock({ idProducto, cantidad, tipo, observacion, _usuarioId = null }) {
     const cantNum = Number(cantidad);
     if (!cantNum || cantNum <= 0) throw new Error("La cantidad debe ser mayor a 0");
     if (!["Entrada", "Salida"].includes(tipo)) throw new Error("Tipo debe ser Entrada o Salida");
@@ -149,7 +149,7 @@ export const inventoryService = {
   },
 
   // Ajuste masivo por categoría (precio o stock)
-  async ajusteMasivo({ categoria, tipo, valor, usuarioId = null }) {
+  async ajusteMasivo({ categoria, tipo, valor, _usuarioId = null }) {
     const num = Number(valor);
     if (!categoria || !["precio_porcentaje", "stock_delta"].includes(tipo) || isNaN(num)) {
       throw new Error("Datos de ajuste inválidos");

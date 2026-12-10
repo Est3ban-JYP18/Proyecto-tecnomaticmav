@@ -2,6 +2,7 @@ import { useState } from "react";
 import Swal from "sweetalert2";
 import { motion } from "framer-motion";
 import { authService } from "../services/authService";
+import { escapeHtml } from "../utils/sanitize";
 
 function Login({ onLogin, setPagina }) {
   const [correo, setCorreo] = useState("");
@@ -16,20 +17,20 @@ function Login({ onLogin, setPagina }) {
     try {
       const { usuario } = await authService.login(correo, password);
 
-      Swal.fire({
+      await Swal.fire({
         icon: "success",
         title: "¡Bienvenido de nuevo!",
         text: `Hola ${usuario.nombre || usuario.nombres || ""}, inicio de sesión exitoso.`,
         confirmButtonColor: "#20B2AA",
         background: "#ffffff",
-        timer: 1500,
+        timer: 1400,
         showConfirmButton: false,
         customClass: {
           popup: "rounded-4",
         },
       });
 
-      setTimeout(() => onLogin(usuario), 1200);
+      onLogin(usuario);
     } catch (error) {
       console.error("Error al iniciar sesión:", error);
       Swal.fire({
@@ -67,8 +68,8 @@ function Login({ onLogin, setPagina }) {
         const { value: formValues } = await Swal.fire({
           title: "Restablecer Contraseña",
           html: `
-            <p class="text-muted small">${res.message}</p>
-            <input id="swal-codigo" class="swal2-input" placeholder="Código de 6 dígitos" value="${res.devCode || ""}">
+            <p class="text-muted small">${escapeHtml(res.message)}</p>
+            <input id="swal-codigo" class="swal2-input" placeholder="Código de 6 dígitos" value="${escapeHtml(res.devCode || "")}">
             <input id="swal-password" type="password" class="swal2-input" placeholder="Nueva contraseña">
           `,
           focusConfirm: false,

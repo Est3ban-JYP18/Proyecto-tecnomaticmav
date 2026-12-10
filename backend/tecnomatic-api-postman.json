@@ -1,0 +1,381 @@
+{
+  "info": {
+    "_postman_id": "b8046d71-3304-4adb-9130-tecnomaticmav",
+    "name": "Tecnomatic MAV - REST API (Evidencias)",
+    "description": "Colección completa de pruebas para la API REST de Tecnomatic MAV con métodos GET, POST, PUT y DELETE para evaluación académica.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health & Estado",
+      "item": [
+        {
+          "name": "GET / (Info y Rutas)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": ["{{baseUrl}}"],
+              "path": [""]
+            }
+          }
+        },
+        {
+          "name": "GET /api/health (Salud y Uptime)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "health"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Autenticación y Token (verifyToken)",
+      "item": [
+        {
+          "name": "POST /api/auth/login (Obtener Token JWT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"admin@tecnomaticmav.com\",\n  \"contrasena\": \"Admin123*\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "GET /api/admin/perfil-protegido (Sin Token - 401 Unauthorized)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/perfil-protegido",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "perfil-protegido"]
+            }
+          }
+        },
+        {
+          "name": "GET /api/admin/perfil-protegido (Con Bearer Token - 200 OK)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/perfil-protegido",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "perfil-protegido"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. CRUD Productos",
+      "item": [
+        {
+          "name": "GET /api/productos (Listar Todos)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/productos",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "productos"]
+            }
+          }
+        },
+        {
+          "name": "GET /api/productos/:id (Consultar por ID)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/productos/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "productos", "1"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/productos (Crear Producto - 201 Created)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Nombre_Producto\": \"Careta de Soldar Fotosensible Pro\",\n  \"Tipo\": \"Protección Facial Industrial\",\n  \"Descripcion\": \"Careta electrónica con oscurecimiento automático DIN 9-13 y celdas solares.\",\n  \"Precio\": 145000,\n  \"Categoria_producto_idCategoria\": 3,\n  \"Stock\": 15,\n  \"Marca\": \"Tecnomatic Welding\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/productos",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "productos"]
+            }
+          }
+        },
+        {
+          "name": "PUT /api/productos/:id (Actualizar Producto - 200 OK)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Nombre_Producto\": \"Casco de Seguridad Dielectrico Clase E (Edición Especial)\",\n  \"Precio\": 48500,\n  \"Stock\": 50,\n  \"Estado\": \"Activo\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/productos/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "productos", "1"]
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/productos/:id (Eliminar Producto - 200 OK)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/productos/2",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "productos", "2"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. CRUD Cotizaciones",
+      "item": [
+        {
+          "name": "GET /api/cotizaciones (Listar)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/cotizaciones",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "cotizaciones"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/cotizaciones (Crear Cotización - 201 Created)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"Constructora Bolívar S.A.\",\n  \"correo\": \"compras@constructorabolivar.com\",\n  \"telefono\": \"3209876543\",\n  \"mensaje\": \"Requerimos cotización urgente para 50 cascos y 30 pares de botas dielecticas.\",\n  \"productos\": [\n    { \"idProducto\": 1, \"nombre\": \"Casco Dielectrico\", \"cantidad\": 50 },\n    { \"idProducto\": 4, \"nombre\": \"Botas Composite\", \"cantidad\": 30 }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/cotizaciones",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "cotizaciones"]
+            }
+          }
+        },
+        {
+          "name": "PUT /api/cotizaciones/:id (Actualizar Estado - 200 OK)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estado\": \"Respondida\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/cotizaciones/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "cotizaciones", "1"]
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/cotizaciones/:id (Eliminar Cotización)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/cotizaciones/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "cotizaciones", "1"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Stock y Categorías",
+      "item": [
+        {
+          "name": "GET /api/categorias (Listar Categorías)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/categorias",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "categorias"]
+            }
+          }
+        },
+        {
+          "name": "GET /api/stock (Inventario Actual)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/stock",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "stock"]
+            }
+          }
+        },
+        {
+          "name": "PUT /api/stock/:id (Ajustar Stock Manual)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cantidad\": 60\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/stock/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "stock", "1"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Pasarela y Servicios",
+      "item": [
+        {
+          "name": "GET /api/bancos-pse",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/bancos-pse",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "bancos-pse"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/create-preference (Mercado Pago)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"id\": \"1\",\n      \"title\": \"Casco de Seguridad Dielectrico\",\n      \"quantity\": 2,\n      \"unit_price\": 45000\n    }\n  ],\n  \"payer\": {\n    \"name\": \"Carlos Gomez\",\n    \"email\": \"carlos.gomez@test.com\",\n    \"phone\": \"3112223344\",\n    \"cedula\": \"1020304050\"\n  },\n  \"external_reference\": \"PEDIDO-TEST-001\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/create-preference",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "create-preference"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Validación y Errores (400 y 404)",
+      "item": [
+        {
+          "name": "POST /api/productos (Validación 400 Bad Request)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Tipo\": \"Incompleto\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/productos",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "productos"]
+            }
+          }
+        },
+        {
+          "name": "GET /api/ruta-inexistente (Ruta 404 Not Found)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ruta-inexistente",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ruta-inexistente"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
